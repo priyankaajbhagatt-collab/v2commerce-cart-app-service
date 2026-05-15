@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Single job named `ci` so branch protection can require it as the gate.
+# Each step is gated by the stage toggles the developer chose at scaffold time.
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest
+
+      - name: Dependency audit
+        run: pip-audit || true
+
+      - name: SAST (Semgrep)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: 'p/python p/owasp-top-ten'
+        continue-on-error: true
+
+      - name: Build
+        run: python -m compileall app
+
+      # Container build is owned by CodePipeline (CodeBuild reads buildspec.yml)
+      # on every push to main — not duplicated here. PR CI runs lint+test+cdk-diff,
+      # then auto-merges; the post-merge CodePipeline does the real build + push.
+
